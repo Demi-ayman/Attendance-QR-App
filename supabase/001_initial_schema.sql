@@ -108,6 +108,14 @@ ALTER TABLE public.student_qr_tokens ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.attendance ENABLE ROW LEVEL SECURITY;
 
+-- RLS policies decide which rows a signed-in user may use. These grants allow
+-- the authenticated database role to reach the tables in the first place.
+GRANT USAGE ON SCHEMA public TO authenticated;
+GRANT SELECT ON public.profiles TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.students TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.events TO authenticated;
+GRANT SELECT ON public.attendance TO authenticated;
+
 DROP POLICY IF EXISTS "teachers_read_own_profile" ON public.profiles;
 CREATE POLICY "teachers_read_own_profile" ON public.profiles
   FOR SELECT TO authenticated USING (id = auth.uid());

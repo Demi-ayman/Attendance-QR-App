@@ -1,98 +1,30 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Session } from '@supabase/supabase-js';
+import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, FlatList, Modal, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { supabase } from '@/lib/supabase';
+import { Student } from '@/lib/types';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
-  return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
+export default function IndexScreen() {
+  const [session, setSession] = useState<Session | null>(null); const [loading, setLoading] = useState(true);
+  useEffect(() => { supabase.auth.getSession().then(({ data: { session } }) => { setSession(session); setLoading(false); }); const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next)); return () => data.subscription.unsubscribe(); }, []);
+  if (loading) return <Loading />;
+  return session ? <StudentsScreen onSignOut={() => void supabase.auth.signOut()} /> : <SignInScreen />;
 }
 
-export default function HomeScreen() {
-  return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
-
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
-  );
+function SignInScreen() {
+  const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [submitting, setSubmitting] = useState(false);
+  async function signIn() { if (!email.trim() || !password) return Alert.alert('Enter your email and password.'); setSubmitting(true); const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password }); setSubmitting(false); if (error) Alert.alert('Sign in failed', error.message); }
+  return <SafeAreaView style={styles.page}><View style={styles.authCard}><Text style={styles.eyebrow}>ATTENDANCE</Text><Text style={styles.title}>Teacher sign in</Text><Text style={styles.muted}>Use the teacher account you created in Supabase.</Text><TextInput autoCapitalize="none" autoComplete="email" keyboardType="email-address" onChangeText={setEmail} placeholder="Email address" style={styles.input} value={email}/><TextInput autoCapitalize="none" autoComplete="password" onChangeText={setPassword} placeholder="Password" secureTextEntry style={styles.input} value={password}/><Pressable disabled={submitting} onPress={() => void signIn()} style={[styles.primaryButton, submitting && styles.disabled]}><Text style={styles.primaryButtonText}>{submitting ? 'Signing in…' : 'Sign in'}</Text></Pressable></View></SafeAreaView>;
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
-  },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
-  },
-});
+function StudentsScreen({ onSignOut }: { onSignOut: () => void }) {
+  const [students, setStudents] = useState<Student[]>([]); const [loading, setLoading] = useState(true); const [modalOpen, setModalOpen] = useState(false); const [name, setName] = useState(''); const [studentCode, setStudentCode] = useState(''); const [saving, setSaving] = useState(false);
+  async function loadStudents() { setLoading(true); const { data, error } = await supabase.from('students').select('*').order('full_name'); setLoading(false); if (error) return Alert.alert('Could not load students', error.message); setStudents(data as Student[]); }
+  useEffect(() => { const timer = setTimeout(() => void loadStudents(), 0); return () => clearTimeout(timer); }, []);
+  async function addStudent() { if (!name.trim()) return Alert.alert('Enter the student name.'); setSaving(true); const { error } = await supabase.from('students').insert({ full_name: name.trim(), student_code: studentCode.trim() || null }); setSaving(false); if (error) { const { data: { user } } = await supabase.auth.getUser(); const { data: profile } = await supabase.from('profiles').select('full_name, role').maybeSingle(); return Alert.alert('Could not add student', `${error.message}\n\nSigned in as: ${user?.email || 'no user'}\nUser ID: ${user?.id || 'none'}\nTeacher profile: ${profile ? `${profile.full_name} (${profile.role})` : 'not found'}`); } setName(''); setStudentCode(''); setModalOpen(false); void loadStudents(); }
+  return <SafeAreaView style={styles.page}><View style={styles.header}><View><Text style={styles.eyebrow}>TEACHER AREA</Text><Text style={styles.title}>Students</Text></View><Pressable onPress={onSignOut} style={styles.textButton}><Text style={styles.textButtonLabel}>Sign out</Text></Pressable></View><Pressable onPress={() => router.push('/attendance')} style={styles.attendanceButton}><Text style={styles.attendanceButtonText}>Scan QR · Take attendance</Text></Pressable><Pressable onPress={() => setModalOpen(true)} style={styles.primaryButton}><Text style={styles.primaryButtonText}>+ Add student</Text></Pressable>{loading ? <Loading /> : <FlatList data={students} keyExtractor={(student) => student.id} refreshing={loading} onRefresh={() => void loadStudents()} contentContainerStyle={students.length ? styles.list : styles.emptyList} ListEmptyComponent={<Text style={styles.muted}>No students yet. Add your first student to create their QR code.</Text>} renderItem={({ item }) => <Pressable onPress={() => router.push({ pathname: '/students/[id]', params: { id: item.id } })} style={styles.studentRow}><View style={styles.avatar}><Text style={styles.avatarText}>{item.full_name.slice(0, 1).toUpperCase()}</Text></View><View style={styles.studentText}><Text style={styles.studentName}>{item.full_name}</Text><Text style={styles.muted}>{item.student_code || 'No student code'}</Text></View><Text style={styles.chevron}>›</Text></Pressable>} />}
+    <Modal animationType="slide" transparent visible={modalOpen} onRequestClose={() => setModalOpen(false)}><View style={styles.modalBackdrop}><View style={styles.modalCard}><Text style={styles.subtitle}>Add student</Text><TextInput autoFocus onChangeText={setName} placeholder="Full name" style={styles.input} value={name}/><TextInput onChangeText={setStudentCode} placeholder="Student code (optional)" style={styles.input} value={studentCode}/><Pressable disabled={saving} onPress={() => void addStudent()} style={[styles.primaryButton, saving && styles.disabled]}><Text style={styles.primaryButtonText}>{saving ? 'Saving…' : 'Create student'}</Text></Pressable><Pressable onPress={() => setModalOpen(false)} style={styles.cancelButton}><Text style={styles.textButtonLabel}>Cancel</Text></Pressable></View></View></Modal></SafeAreaView>;
+}
+function Loading() { return <View style={styles.loading}><ActivityIndicator size="large" color="#2563eb" /></View>; }
+const styles = StyleSheet.create({ page:{flex:1,backgroundColor:'#f8fafc',padding:20,gap:12},loading:{flex:1,alignItems:'center',justifyContent:'center'},header:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingTop:12},eyebrow:{color:'#2563eb',fontSize:12,fontWeight:'800',letterSpacing:1.2},title:{color:'#0f172a',fontSize:30,fontWeight:'800',marginTop:3},subtitle:{color:'#0f172a',fontSize:22,fontWeight:'800',marginBottom:16},muted:{color:'#64748b',fontSize:14,lineHeight:20},authCard:{flex:1,justifyContent:'center',gap:14,maxWidth:460,width:'100%',alignSelf:'center'},input:{backgroundColor:'#fff',borderColor:'#cbd5e1',borderWidth:1,borderRadius:12,color:'#0f172a',fontSize:16,paddingHorizontal:14,paddingVertical:14},primaryButton:{backgroundColor:'#2563eb',borderRadius:12,alignItems:'center',padding:15},primaryButtonText:{color:'#fff',fontSize:16,fontWeight:'800'},attendanceButton:{backgroundColor:'#0f172a',borderRadius:12,alignItems:'center',padding:15},attendanceButtonText:{color:'#fff',fontSize:16,fontWeight:'800'},disabled:{opacity:.55},textButton:{padding:8},textButtonLabel:{color:'#2563eb',fontSize:15,fontWeight:'700'},list:{gap:10,paddingBottom:24},emptyList:{flexGrow:1,justifyContent:'center',alignItems:'center',padding:32},studentRow:{alignItems:'center',backgroundColor:'#fff',borderRadius:14,flexDirection:'row',padding:14,shadowColor:'#0f172a',shadowOpacity:.05,shadowRadius:5,elevation:1},avatar:{alignItems:'center',backgroundColor:'#dbeafe',borderRadius:22,height:44,justifyContent:'center',width:44},avatarText:{color:'#1d4ed8',fontSize:18,fontWeight:'800'},studentText:{flex:1,marginLeft:12},studentName:{color:'#0f172a',fontSize:16,fontWeight:'700',marginBottom:3},chevron:{color:'#94a3b8',fontSize:30},modalBackdrop:{backgroundColor:'rgba(15,23,42,.45)',flex:1,justifyContent:'flex-end'},modalCard:{backgroundColor:'#f8fafc',borderTopLeftRadius:24,borderTopRightRadius:24,gap:12,padding:24,paddingBottom:40},cancelButton:{alignItems:'center',padding:12} });
