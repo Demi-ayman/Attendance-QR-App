@@ -1,0 +1,19 @@
+import { useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { supabase } from '@/lib/supabase';
+
+type Event = { id: string; title: string; event_date: string; event_type: string; status: string };
+type Attendee = { id: string; checked_in_at: string; students: { full_name: string; student_code: string | null }[] };
+
+export default function EventDetailsScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>(); const [event, setEvent] = useState<Event | null>(null); const [attendees, setAttendees] = useState<Attendee[]>([]); const [loading, setLoading] = useState(true);
+  async function load() { setLoading(true); const [{ data: eventData, error: eventError }, { data: attendanceData, error: attendanceError }] = await Promise.all([supabase.from('events').select('*').eq('id', id).single(), supabase.from('attendance').select('id, checked_in_at, students(full_name, student_code)').eq('event_id', id).order('checked_in_at')]); setLoading(false); const error = eventError || attendanceError; if (error) return Alert.alert('Could not load event', error.message); setEvent(eventData as Event); setAttendees(attendanceData as Attendee[]); }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { const timer = setTimeout(() => void load(), 0); return () => clearTimeout(timer); }, [id]);
+  if (loading) return <View style={styles.center}><ActivityIndicator size="large" color="#6d28d9" /></View>;
+  if (!event) return <View style={styles.center}><Text>Event not found.</Text></View>;
+  return <SafeAreaView style={styles.page}><ScrollView contentContainerStyle={styles.content}><View style={styles.hero}><Text style={styles.status}>{event.status.toUpperCase()}</Text><Text style={styles.title}>{event.title}</Text><Text style={styles.date}>{event.event_date} · {event.event_type.replace('_', ' ')}</Text></View><View style={styles.count}><Text style={styles.countNumber}>{attendees.length}</Text><Text style={styles.countLabel}>Students attended</Text></View><Text style={styles.heading}>Attendance list</Text>{attendees.length === 0 ? <Text style={styles.empty}>No students have checked in yet.</Text> : attendees.map((attendee, index) => { const student = attendee.students[0]; return <View style={styles.row} key={attendee.id}><View style={styles.number}><Text style={styles.numberText}>{index + 1}</Text></View><View style={styles.student}><Text style={styles.name}>{student?.full_name || 'Student'}</Text><Text style={styles.time}>Checked in {new Date(attendee.checked_in_at).toLocaleString()}</Text></View></View>; })}</ScrollView></SafeAreaView>;
+}
+const styles = StyleSheet.create({ page:{flex:1,backgroundColor:'#f8fafc'},center:{alignItems:'center',flex:1,justifyContent:'center'},content:{gap:14,padding:20,paddingBottom:36},hero:{backgroundColor:'#0f172a',borderRadius:18,gap:5,padding:21},status:{color:'#c4b5fd',fontSize:11,fontWeight:'800',letterSpacing:1},title:{color:'#fff',fontSize:26,fontWeight:'800'},date:{color:'#cbd5e1',fontSize:15,textTransform:'capitalize'},count:{alignItems:'center',backgroundColor:'#ede9fe',borderRadius:16,padding:18},countNumber:{color:'#6d28d9',fontSize:32,fontWeight:'800'},countLabel:{color:'#6d28d9',fontWeight:'700'},heading:{color:'#0f172a',fontSize:19,fontWeight:'800',marginTop:6},empty:{color:'#64748b'},row:{alignItems:'center',backgroundColor:'#fff',borderRadius:13,flexDirection:'row',padding:14},number:{alignItems:'center',backgroundColor:'#ede9fe',borderRadius:18,height:36,justifyContent:'center',width:36},numberText:{color:'#6d28d9',fontWeight:'800'},student:{marginLeft:12},name:{color:'#0f172a',fontSize:16,fontWeight:'800'},time:{color:'#64748b',fontSize:13,marginTop:3} });

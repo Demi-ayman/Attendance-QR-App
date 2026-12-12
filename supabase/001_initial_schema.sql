@@ -29,6 +29,10 @@ CREATE TABLE IF NOT EXISTS public.students (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   full_name text NOT NULL CHECK (char_length(trim(full_name)) > 0),
   student_code text UNIQUE,
+  phone text,
+  address text,
+  age integer CHECK (age IS NULL OR age BETWEEN 0 AND 130),
+  notes text,
   is_active boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
