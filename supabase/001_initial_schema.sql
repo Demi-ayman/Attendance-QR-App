@@ -9,7 +9,7 @@
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 DO $$ BEGIN
-  CREATE TYPE public.event_type AS ENUM ('weekly_meeting', 'trip', 'special');
+  CREATE TYPE public.event_type AS ENUM ('weekly_meeting', 'appointment', 'trip', 'special');
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 DO $$ BEGIN
